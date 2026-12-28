@@ -1,0 +1,20 @@
+{
+  "name": "workless-local",
+  "interface": {
+    "displayName": "workless 本地插件"
+  },
+  "plugins": [
+    {
+      "name": "workless",
+      "source": {
+        "source": "local",
+        "path": "./plugins/workless"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

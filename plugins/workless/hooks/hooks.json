@@ -1,0 +1,22 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/inject.mjs\" repro",
+            "timeout": 2,
+            "statusMessage": "缺陷先复现"
+          },
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/inject.mjs\" simple",
+            "timeout": 2,
+            "statusMessage": "克制复杂度"
+          }
+        ]
+      }
+    ]
+  }
+}

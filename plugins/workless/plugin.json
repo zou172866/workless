@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "workless",
+  "version": "0.1.0",
+  "description": "通过双输入钩子提醒 Codex 报修缺陷先实操复现、改码克制不必要的复杂度。",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "interface": {
+        "displayName": "workless",
+        "shortDescription": "缺陷先复现，克制复杂度",
+        "longDescription": "独立 Codex 纯输入钩子插件：在每次用户提交前分别注入两条可独立开关的工程纪律（缺陷先实操复现、不为低频极端条件堆砌复杂判断）。",
+        "category": "Productivity"
+      }
+    }
+  }
+}
