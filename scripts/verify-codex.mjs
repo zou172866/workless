@@ -248,7 +248,7 @@ async function verifyPrimary() {
     assert.equal(ours[0].trustStatus, 'untrusted');
     assert.equal(ours[1].key, `${pluginId}:hooks/hooks.json:user_prompt_submit:0:1`);
     assert.equal(ours[1].eventName, 'userPromptSubmit');
-    assert.equal(ours[1].statusMessage, '克制复杂度');
+    assert.equal(ours[1].statusMessage, '反过度设计');
     assert.equal(ours[1].timeoutSec, 2);
     assert.equal(ours[1].trustStatus, 'untrusted');
     const initialHashes = ours.map((h) => h.currentHash);

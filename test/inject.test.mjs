@@ -28,8 +28,8 @@ test('U1: repro returns valid UserPromptSubmit developer injection', () => {
   const parsed = JSON.parse(res.stdout);
   assert.deepEqual(Object.keys(parsed), ['hookSpecificOutput']);
   assert.equal(parsed.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
-  assert.match(parsed.hookSpecificOutput.additionalContext, /报或修缺陷前/);
-  assert.match(parsed.hookSpecificOutput.additionalContext, /入口→触发→违规→后果/);
+  assert.match(parsed.hookSpecificOutput.additionalContext, /无法定论/);
+  assert.match(parsed.hookSpecificOutput.additionalContext, /静态确证待验收/);
 });
 
 test('U2: simple returns distinct self-contained UserPromptSubmit injection', () => {
@@ -40,9 +40,9 @@ test('U2: simple returns distinct self-contained UserPromptSubmit injection', ()
   const reproText = JSON.parse(resRepro.stdout).hookSpecificOutput.additionalContext;
   const simpleText = JSON.parse(resSimple.stdout).hookSpecificOutput.additionalContext;
   assert.notEqual(simpleText, reproText);
-  assert.match(simpleText, /设计或改码时/);
+  assert.match(simpleText, /优先复用单测/);
   assert.match(simpleText, /最小防护/);
-  assert.ok(reproText.length <= 130 && simpleText.length <= 130);
+  assert.ok(reproText.length <= 190 && simpleText.length <= 145);
 });
 
 test('U3: unknown or missing rule key fails open with exit 0 and empty stdout', () => {
@@ -95,6 +95,7 @@ test('plugin manifest, marketplace, and hooks.json preserve fixed contract and o
   assert.equal(market.plugins[0].source.path, './plugins/workless');
 
   assert.equal(manifest.name, 'workless');
+  assert.equal(manifest.version, '0.2.0');
   assert.equal(manifest.extensions['com.openai'].hooks, './hooks/hooks.json');
 
   const groups = hooksCfg.hooks.UserPromptSubmit;
@@ -105,7 +106,7 @@ test('plugin manifest, marketplace, and hooks.json preserve fixed contract and o
   assert.equal(handlers[0].statusMessage, '缺陷先复现');
   assert.match(handlers[0].command, /\$\{PLUGIN_ROOT\}\/hooks\/inject\.mjs"\s+repro$/);
   assert.equal(handlers[0].timeout, 2);
-  assert.equal(handlers[1].statusMessage, '克制复杂度');
+  assert.equal(handlers[1].statusMessage, '反过度设计');
   assert.match(handlers[1].command, /\$\{PLUGIN_ROOT\}\/hooks\/inject\.mjs"\s+simple$/);
   assert.equal(handlers[1].timeout, 2);
 });

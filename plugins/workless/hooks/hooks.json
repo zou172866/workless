@@ -13,7 +13,7 @@
             "type": "command",
             "command": "node \"${PLUGIN_ROOT}/hooks/inject.mjs\" simple",
             "timeout": 2,
-            "statusMessage": "克制复杂度"
+            "statusMessage": "反过度设计"
           }
         ]
       }
