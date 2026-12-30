@@ -1,16 +1,16 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "workless",
-  "version": "0.2.0",
-  "description": "通过两条独立输入钩子提醒 Codex 以实测证据判定运行时行为，避免过度设计。",
+  "version": "0.3.0",
+  "description": "通过三条独立输入钩子提醒 Codex 以实测证据判定运行时行为，避免过度设计，用大白话讲清最终答复。",
   "license": "MIT",
   "extensions": {
     "com.openai": {
       "hooks": "./hooks/hooks.json",
       "interface": {
         "displayName": "workless",
-        "shortDescription": "缺陷先复现，反过度设计",
-        "longDescription": "独立 Codex 纯输入钩子插件：每次用户提交时注入两条可独立开关的工程纪律，约束运行时证据裁决、必要回归与复杂度控制。",
+        "shortDescription": "缺陷先复现，反过度设计，回复说人话",
+        "longDescription": "每次提交消息时提醒 Codex 先复现缺陷、避免过度设计，排查和验证保持专业深度，仅最终回复用大白话讲清。三条提醒可独立开关。",
         "category": "Productivity"
       }
     }

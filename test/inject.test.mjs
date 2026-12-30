@@ -28,8 +28,11 @@ test('U1: repro returns valid UserPromptSubmit developer injection', () => {
   const parsed = JSON.parse(res.stdout);
   assert.deepEqual(Object.keys(parsed), ['hookSpecificOutput']);
   assert.equal(parsed.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
-  assert.match(parsed.hookSpecificOutput.additionalContext, /无法定论/);
-  assert.match(parsed.hookSpecificOutput.additionalContext, /静态确证待验收/);
+  const reproText = parsed.hookSpecificOutput.additionalContext;
+  assert.match(reproText, /无法定论/);
+  assert.match(reproText, /静态确证待验收/);
+  assert.match(reproText, /预期依据需求、契约或已确认的正确行为/);
+  assert.match(reproText, /禁迁就故障改写或放宽断言/);
 });
 
 test('U2: simple returns distinct self-contained UserPromptSubmit injection', () => {
@@ -42,6 +45,9 @@ test('U2: simple returns distinct self-contained UserPromptSubmit injection', ()
   assert.notEqual(simpleText, reproText);
   assert.match(simpleText, /优先复用单测/);
   assert.match(simpleText, /最小防护/);
+  assert.match(simpleText, /限目标及必要联动/);
+  assert.match(simpleText, /防护须对具体风险有效/);
+  assert.match(simpleText, /不得擅自将失败当成功或空结果/);
   assert.ok(reproText.length <= 190 && simpleText.length <= 145);
 });
 
@@ -81,6 +87,18 @@ test('U5: large stdin payload (>256 KiB) drains cleanly without blocking or leak
   assert.equal(parsed.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
 });
 
+test('U6: plain limits the reminder to the final reply and preserves technical depth', () => {
+  const res = runInject(['plain'], JSON.stringify({ prompt: '帮我查一下这个 bug' }));
+  assert.equal(res.status, 0);
+  assert.equal(res.stderr, '');
+  assert.deepEqual(JSON.parse(res.stdout), {
+    hookSpecificOutput: {
+      hookEventName: 'UserPromptSubmit',
+      additionalContext: '宝宝我可能听不懂（思考、排查、写码与验证保持完整专业深度，仅最终回复用通俗大白话讲清）。',
+    },
+  });
+});
+
 test('plugin manifest, marketplace, and hooks.json preserve fixed contract and order', () => {
   const market = JSON.parse(
     fs.readFileSync(path.join(repoRoot, '.agents', 'plugins', 'marketplace.json'), 'utf8'),
@@ -95,18 +113,21 @@ test('plugin manifest, marketplace, and hooks.json preserve fixed contract and o
   assert.equal(market.plugins[0].source.path, './plugins/workless');
 
   assert.equal(manifest.name, 'workless');
-  assert.equal(manifest.version, '0.2.0');
+  assert.equal(manifest.version, '0.3.0');
   assert.equal(manifest.extensions['com.openai'].hooks, './hooks/hooks.json');
 
   const groups = hooksCfg.hooks.UserPromptSubmit;
   assert.equal(groups.length, 1);
   assert.equal(groups[0].matcher, undefined);
   const handlers = groups[0].hooks;
-  assert.equal(handlers.length, 2);
+  assert.equal(handlers.length, 3);
   assert.equal(handlers[0].statusMessage, '缺陷先复现');
   assert.match(handlers[0].command, /\$\{PLUGIN_ROOT\}\/hooks\/inject\.mjs"\s+repro$/);
   assert.equal(handlers[0].timeout, 2);
   assert.equal(handlers[1].statusMessage, '反过度设计');
   assert.match(handlers[1].command, /\$\{PLUGIN_ROOT\}\/hooks\/inject\.mjs"\s+simple$/);
   assert.equal(handlers[1].timeout, 2);
+  assert.equal(handlers[2].statusMessage, '回复前白话提醒');
+  assert.match(handlers[2].command, /\$\{PLUGIN_ROOT\}\/hooks\/inject\.mjs"\s+plain$/);
+  assert.equal(handlers[2].timeout, 2);
 });

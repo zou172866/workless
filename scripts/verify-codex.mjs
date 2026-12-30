@@ -12,21 +12,17 @@ const repoRoot = fs.realpathSync.native(fileURLToPath(new URL('../', import.meta
 const marketName = 'workless-local';
 const pluginId = `workless@${marketName}`;
 
-const REPRO_RULE = JSON.parse(
-  spawnSync(process.execPath, [path.join(repoRoot, 'plugins', 'workless', 'hooks', 'inject.mjs'), 'repro'], {
+const ruleKeys = ['repro', 'simple', 'plain'];
+const injectScript = path.join(repoRoot, 'plugins', 'workless', 'hooks', 'inject.mjs');
+const rules = ruleKeys.map((key) => {
+  const result = spawnSync(process.execPath, [injectScript, key], {
     input: '',
     encoding: 'utf8',
     windowsHide: true,
-  }).stdout,
-).hookSpecificOutput.additionalContext;
-
-const SIMPLE_RULE = JSON.parse(
-  spawnSync(process.execPath, [path.join(repoRoot, 'plugins', 'workless', 'hooks', 'inject.mjs'), 'simple'], {
-    input: '',
-    encoding: 'utf8',
-    windowsHide: true,
-  }).stdout,
-).hookSpecificOutput.additionalContext;
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
+});
 
 function resolveCodex() {
   if (process.env.CODEX_BIN) return { cmd: process.env.CODEX_BIN, prefix: [] };
@@ -220,6 +216,28 @@ function normalizeVisible(items) {
   return items.map(({ role, type, content }) => ({ role, type, content }));
 }
 
+function assertTurn(input, prompt, expectedRules = rules) {
+  const lastUser = input.findLastIndex((item) => item.role === 'user');
+  assert.deepEqual(
+    input.slice(lastUser).map((item) => [item.role, itemText(item)]),
+    [['user', prompt], ...expectedRules.map((text) => ['developer', text])],
+  );
+}
+
+// Only write to the isolated profile created by makeSandbox.
+function trustTestHooks(sb, baseConfig, hooks, disabledKey) {
+  const states = hooks.map(({ key, currentHash }) => {
+    const [commandHash, contentHash] = currentHash.split('/');
+    return [
+      `[hooks.state."${key}"]`,
+      `trusted_hash = "${commandHash}"`,
+      `trusted_content_hash = "${contentHash}"`,
+      `enabled = ${key !== disabledKey}`,
+    ].join('\n');
+  });
+  fs.writeFileSync(path.join(sb.codexHome, 'config.toml'), [baseConfig, ...states, ''].join('\n'));
+}
+
 async function verifyPrimary() {
   const sb = makeSandbox('main');
   try {
@@ -240,18 +258,14 @@ async function verifyPrimary() {
     assert.deepEqual(list1.errors, [], 'hooks/list reported errors');
     assert.deepEqual(list1.warnings, [], 'hooks/list reported warnings');
     const ours = list1.hooks.filter((h) => h.pluginId === pluginId).sort((a, b) => a.displayOrder - b.displayOrder);
-    assert.equal(ours.length, 2, 'Expected exactly 2 hooks');
-    assert.equal(ours[0].key, `${pluginId}:hooks/hooks.json:user_prompt_submit:0:0`);
-    assert.equal(ours[0].eventName, 'userPromptSubmit');
-    assert.equal(ours[0].statusMessage, '缺陷先复现');
-    assert.equal(ours[0].timeoutSec, 2);
-    assert.equal(ours[0].trustStatus, 'untrusted');
-    assert.equal(ours[1].key, `${pluginId}:hooks/hooks.json:user_prompt_submit:0:1`);
-    assert.equal(ours[1].eventName, 'userPromptSubmit');
-    assert.equal(ours[1].statusMessage, '反过度设计');
-    assert.equal(ours[1].timeoutSec, 2);
-    assert.equal(ours[1].trustStatus, 'untrusted');
-    const initialHashes = ours.map((h) => h.currentHash);
+    assert.deepEqual(ours.map((h) => h.statusMessage), ['缺陷先复现', '反过度设计', '回复前白话提醒']);
+    for (const [index, hook] of ours.entries()) {
+      assert.equal(hook.key, `${pluginId}:hooks/hooks.json:user_prompt_submit:0:${index}`);
+      assert.equal(hook.eventName, 'userPromptSubmit');
+      assert.equal(hook.timeoutSec, 2);
+      assert.equal(hook.trustStatus, 'untrusted');
+    }
+    const baseConfig = fs.readFileSync(path.join(sb.codexHome, 'config.toml'), 'utf8');
 
     await withLoopbackServer(async ({ baseUrl, requests }) => {
       // I4: Untrusted hooks must not execute.
@@ -259,30 +273,30 @@ async function verifyPrimary() {
       assert.equal(requests.length, 1);
       const untrustedTexts = requests[0].input.map(itemText);
       assert.ok(untrustedTexts.some((t) => t.includes('未信任状态检查')));
-      assert.ok(!untrustedTexts.includes(REPRO_RULE), 'Untrusted repro hook must not run');
-      assert.ok(!untrustedTexts.includes(SIMPLE_RULE), 'Untrusted simple hook must not run');
+      for (const rule of rules) assert.ok(!untrustedTexts.includes(rule), 'Untrusted hook must not run');
+
+      // I5: Trust only the reviewed hooks in the temporary profile, with plain disabled first.
+      trustTestHooks(sb, baseConfig, ours, ours[2].key);
+      await runExec(sb, baseUrl, ['--ephemeral'], '只关闭白话提醒');
+      assert.equal(requests.length, 2);
+      assertTurn(requests[1].input, '只关闭白话提醒', rules.slice(0, 2));
 
       // E1-E3: Multi-turn injection, order, and prompt-cache prefix stability.
-      const t1 = await runExec(sb, baseUrl, ['--dangerously-bypass-hook-trust'], '请解释这个函数。');
+      trustTestHooks(sb, baseConfig, ours);
+      const t1 = await runExec(sb, baseUrl, [], '请解释这个函数。');
       assert.ok(t1.threadId, 'Expected thread_id from turn 1');
-      assert.equal(requests.length, 2);
-      const req1 = requests[1];
-      const tail1 = req1.input.slice(-3);
-      assert.equal(tail1[0].role, 'user');
-      assert.equal(itemText(tail1[0]), '请解释这个函数。');
-      assert.equal(tail1[1].role, 'developer');
-      assert.equal(itemText(tail1[1]), REPRO_RULE);
-      assert.equal(tail1[2].role, 'developer');
-      assert.equal(itemText(tail1[2]), SIMPLE_RULE);
+      assert.equal(requests.length, 3);
+      const req1 = requests[2];
+      assertTurn(req1.input, '请解释这个函数。');
 
       await runExec(
         sb,
         baseUrl,
-        ['resume', t1.threadId, '--dangerously-bypass-hook-trust'],
+        ['resume', t1.threadId],
         '这里可能有 bug，帮我看看。',
       );
-      assert.equal(requests.length, 3);
-      const req2 = requests[2];
+      assert.equal(requests.length, 4);
+      const req2 = requests[3];
       assert.deepEqual(
         normalizeVisible(req2.input.slice(0, req1.input.length)),
         normalizeVisible(req1.input),
@@ -291,13 +305,7 @@ async function verifyPrimary() {
       if (req1.prompt_cache_key) {
         assert.equal(req2.prompt_cache_key, req1.prompt_cache_key, 'prompt_cache_key should remain stable');
       }
-      const tail2 = req2.input.slice(-3);
-      assert.equal(tail2[0].role, 'user');
-      assert.equal(itemText(tail2[0]), '这里可能有 bug，帮我看看。');
-      assert.equal(tail2[1].role, 'developer');
-      assert.equal(itemText(tail2[1]), REPRO_RULE);
-      assert.equal(tail2[2].role, 'developer');
-      assert.equal(itemText(tail2[2]), SIMPLE_RULE);
+      assertTurn(req2.input, '这里可能有 bug，帮我看看。');
     });
 
     // I6 & E5: Fingerprint update & fail-open when Hook 0 fails.
@@ -308,16 +316,17 @@ async function verifyPrimary() {
     codexJson(sb, ['plugin', 'add', pluginId]);
     const list2 = await listHooks(sb);
     const updated = list2.hooks.filter((h) => h.pluginId === pluginId).sort((a, b) => a.displayOrder - b.displayOrder);
-    assert.notEqual(updated[0].currentHash, initialHashes[0], 'Hook 0 hash must change on update');
-    assert.notEqual(updated[1].currentHash, initialHashes[1], 'Hook 1 shares plugin content fingerprint');
+    assert.equal(updated.length, ours.length);
+    for (const [index, hook] of updated.entries()) {
+      assert.notEqual(hook.currentHash, ours[index].currentHash, `Hook ${index} shares plugin content fingerprint`);
+      assert.equal(hook.trustStatus, 'modified');
+    }
 
+    trustTestHooks(sb, baseConfig, updated);
     await withLoopbackServer(async ({ baseUrl, requests }) => {
-      await runExec(sb, baseUrl, ['--ephemeral', '--dangerously-bypass-hook-trust'], '故障兜底测试');
+      await runExec(sb, baseUrl, ['--ephemeral'], '故障兜底测试');
       assert.equal(requests.length, 1);
-      const texts = requests[0].input.map(itemText);
-      assert.ok(texts.some((t) => t.includes('故障兜底测试')), 'User prompt must still reach model');
-      assert.ok(!texts.includes(REPRO_RULE), 'Broken Hook 0 should not inject');
-      assert.ok(texts.includes(SIMPLE_RULE), 'Healthy Hook 1 must still inject');
+      assertTurn(requests[0].input, '故障兜底测试', rules.slice(1));
     });
 
     // I7: Clean uninstall
@@ -348,12 +357,11 @@ function runShellHook(cmd) {
 }
 
 async function benchHooks(runs = 30) {
-  const pluginDir = path.join(repoRoot, 'plugins', 'workless');
-  const cmdRepro = `node "${pluginDir}/hooks/inject.mjs" repro`;
-  const cmdSimple = `node "${pluginDir}/hooks/inject.mjs" simple`;
+  const commands = ruleKeys.map((key) => `node "${injectScript}" ${key}`);
+  const runBatch = (count) => Promise.all(commands.slice(0, count).map(runShellHook));
 
   // Warmup
-  for (let i = 0; i < 3; i++) await Promise.all([runShellHook(cmdRepro), runShellHook(cmdSimple)]);
+  for (let i = 0; i < 3; i++) await runBatch(3);
 
   const measure = async (fn) => {
     const samples = [];
@@ -366,13 +374,14 @@ async function benchHooks(runs = 30) {
     return { runs, p50Ms: percentile(samples, 50), p95Ms: percentile(samples, 95), maxMs: Number(samples.at(-1).toFixed(1)) };
   };
 
-  const single = await measure(() => runShellHook(cmdRepro));
-  const dual = await measure(() => Promise.all([runShellHook(cmdRepro), runShellHook(cmdSimple)]));
-  return { single, dual };
+  const single = await measure(() => runBatch(1));
+  const dual = await measure(() => runBatch(2));
+  const triple = await measure(() => runBatch(3));
+  return { single, dual, triple };
 }
 
 const doBench = process.argv.includes('--bench');
 await verifyPrimary();
-const summary = { ok: true, pluginId, verified: ['install-spaced-path', 'hooks-list', 'untrusted-noop', 'multi-turn-order-and-prefix', 'fingerprint-and-fail-open', 'uninstall'] };
+const summary = { ok: true, pluginId, verified: ['install-spaced-path', 'hooks-list', 'untrusted-noop', 'plain-disabled', 'multi-turn-order-and-prefix', 'fingerprint-and-fail-open', 'uninstall'] };
 if (doBench) summary.shellNodeBench = await benchHooks(30);
 console.log(JSON.stringify(summary, null, 2));
