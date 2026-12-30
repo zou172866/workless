@@ -28,11 +28,10 @@ test('U1: repro returns valid UserPromptSubmit developer injection', () => {
   const parsed = JSON.parse(res.stdout);
   assert.deepEqual(Object.keys(parsed), ['hookSpecificOutput']);
   assert.equal(parsed.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
-  const reproText = parsed.hookSpecificOutput.additionalContext;
-  assert.match(reproText, /无法定论/);
-  assert.match(reproText, /静态确证待验收/);
-  assert.match(reproText, /预期依据需求、契约或已确认的正确行为/);
-  assert.match(reproText, /禁迁就故障改写或放宽断言/);
+  assert.equal(
+    parsed.hookSpecificOutput.additionalContext,
+    '运行时判定或修复须有授权内实测证据，自动化须隔离，记录步骤、预期与实际。仅凭推理或证据不足则无法定论，待核不改。证据充分时仅就所测场景，符合预期判通过，不符判缺陷。静态事实据原文或静态检查答。仅当实跑、单测、隔离复现均受阻且源码逐行证实安全绕过、数据损毁或丢失、不可逆破坏、崩溃或死锁（入口→触发→违规→后果），可立项标“静态确证待验收”，仍须授权与验收。',
+  );
 });
 
 test('U2: simple returns distinct self-contained UserPromptSubmit injection', () => {
@@ -43,11 +42,10 @@ test('U2: simple returns distinct self-contained UserPromptSubmit injection', ()
   const reproText = JSON.parse(resRepro.stdout).hookSpecificOutput.additionalContext;
   const simpleText = JSON.parse(resSimple.stdout).hookSpecificOutput.additionalContext;
   assert.notEqual(simpleText, reproText);
-  assert.match(simpleText, /优先复用单测/);
-  assert.match(simpleText, /最小防护/);
-  assert.match(simpleText, /限目标及必要联动/);
-  assert.match(simpleText, /防护须对具体风险有效/);
-  assert.match(simpleText, /不得擅自将失败当成功或空结果/);
+  assert.equal(
+    simpleText,
+    '设计或改码时保留必要校验、兼容与回归，优先复用单测，只补缺口。新增分支、特例或用例须有依据（契约、高频路径、低成本边界或确证高危）。确证安全绕过、数据损毁或丢失、不可逆破坏、崩溃或死锁时，在获准修改范围内做最小防护。交付前逐块审本次源码与测试差异，含暂存和新文件。',
+  );
   assert.ok(reproText.length <= 190 && simpleText.length <= 145);
 });
 
@@ -113,7 +111,7 @@ test('plugin manifest, marketplace, and hooks.json preserve fixed contract and o
   assert.equal(market.plugins[0].source.path, './plugins/workless');
 
   assert.equal(manifest.name, 'workless');
-  assert.equal(manifest.version, '0.3.0');
+  assert.equal(manifest.version, '0.3.1');
   assert.equal(manifest.extensions['com.openai'].hooks, './hooks/hooks.json');
 
   const groups = hooksCfg.hooks.UserPromptSubmit;

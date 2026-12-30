@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "workless",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "通过三条独立输入钩子提醒 Codex 以实测证据判定运行时行为，避免过度设计，用大白话讲清最终答复。",
   "license": "MIT",
   "extensions": {
